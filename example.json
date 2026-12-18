@@ -1,0 +1,12 @@
+
+{
+  "_comment": "Problem representation: k is the number of available channels, aps is the list of access points (vertices), and aretes represents interference relationships (edges) between access points.",
+  "k": 3,
+  "aps": ["AP1", "AP2", "AP3", "AP4"],
+  "aretes": [
+    ["AP1", "AP2"],
+    ["AP2", "AP3"],
+    ["AP3", "AP4"],
+    ["AP1", "AP3"]
+  ]
+}
