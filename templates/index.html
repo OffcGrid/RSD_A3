@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RSD_A3 — Allocation de canaux Wi-Fi</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">Wi-Fi</div>
+      <div>
+        <h1>RSD_A3 — Allocation de canaux Wi-Fi</h1>
+        <p>Coloration de graphes à <em>k</em> canaux avec minimisation des conflits</p>
+      </div>
+    </div>
+    <div class="top-controls">
+      <label class="field-inline">
+        <span>Canaux (<em>k</em>)</span>
+        <input type="number" id="kInput" min="1" max="12" value="3">
+      </label>
+      <label class="field-inline">
+        <span>Limite exacte (s)</span>
+        <input type="number" id="timeLimitInput" min="0.5" max="60" step="0.5" value="3.0">
+      </label>
+      <button id="solveCompareBtn" class="btn btn-primary" type="button">Résoudre et comparer</button>
+    </div>
+  </header>
+
+  <section class="preset-bar">
+    <div class="preset-group">
+      <span class="label-muted">Exemples campus :</span>
+      <button class="btn btn-outline preset-btn" type="button" data-preset="small">Petit (8 PA)</button>
+      <button class="btn btn-outline preset-btn" type="button" data-preset="medium">Moyen (15 PA)</button>
+      <button class="btn btn-outline preset-btn" type="button" data-preset="large">Grand (45 PA)</button>
+    </div>
+    <div class="preset-group">
+      <button id="exportJsonBtn" class="btn btn-outline" type="button">Exporter JSON</button>
+      <label class="btn btn-outline file-btn">
+        Importer JSON
+        <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+      </label>
+    </div>
+  </section>
+
+  <nav class="tabs" aria-label="Navigation principale">
+    <div class="row-gap" role="tablist" aria-label="Vues de l'application">
+      <button id="tabBtnGraph" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="graphTab" data-tab="graphTab">1. Éditeur &amp; Graphe</button>
+      <button id="tabBtnSl" class="tab" type="button" role="tab" aria-selected="false" aria-controls="slTab" data-tab="slTab">2. Smallest-Last (Pas à pas)</button>
+      <button id="tabBtnTree" class="tab" type="button" role="tab" aria-selected="false" aria-controls="treeTab" data-tab="treeTab">3. Arbre Branch &amp; Bound</button>
+      <button id="tabBtnCompare" class="tab" type="button" role="tab" aria-selected="false" aria-controls="compareTab" data-tab="compareTab">4. Comparaison</button>
+    </div>
+  </nav>
+
+  <div id="loadingBanner" class="loading-banner hidden" role="status" aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="loadingText">Résolution en cours… (0.0 s)</span>
+  </div>
+  <div id="alertBanner" class="alert hidden" role="status"></div>
+
+  <main class="container">
+    <!-- TAB 1: ÉDITEUR & GRAPHE -->
+    <section id="graphTab" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtnGraph">
+      <div class="grid-editor">
+        <aside class="card sidebar">
+          <h2>Édition du réseau</h2>
+          <div class="stats-row">
+            <span class="pill"><strong id="nodeCountBadge">0</strong> PA</span>
+            <span class="pill"><strong id="edgeCountBadge">0</strong> liens</span>
+          </div>
+
+          <div class="tool-block">
+            <span class="label-muted">Mode sur le graphe</span>
+            <div class="mode-grid">
+              <button class="btn btn-mode active" type="button" data-mode="move">Déplacer</button>
+              <button class="btn btn-mode" type="button" data-mode="addNode">+ PA (clic)</button>
+              <button class="btn btn-mode" type="button" data-mode="toggleEdge">Relier / Délier</button>
+              <button class="btn btn-mode" type="button" data-mode="deleteNode">Supprimer PA</button>
+            </div>
+            <p id="modeHelp" class="help-text">Glissez les points d'accès pour ajuster la disposition.</p>
+          </div>
+
+          <div class="tool-block">
+            <label for="newNodeLabel">Ajouter un point d'accès</label>
+            <div class="row-gap">
+              <input type="text" id="newNodeLabel" placeholder="Ex : PA9 (Hall)">
+              <button id="addNodeBtn" class="btn btn-secondary" type="button">Ajouter</button>
+            </div>
+          </div>
+
+          <div class="tool-block">
+            <span class="field-title">Lien d'interférence</span>
+            <div class="row-gap">
+              <select id="edgeFromSelect" aria-label="Premier point d'accès" title="Premier point d'accès"></select>
+              <select id="edgeToSelect" aria-label="Deuxième point d'accès" title="Deuxième point d'accès"></select>
+            </div>
+            <div class="row-gap mt-sm">
+              <button id="addEdgeBtn" class="btn btn-secondary" type="button">+ Lien</button>
+              <button id="removeEdgeBtn" class="btn btn-outline" type="button">- Lien</button>
+            </div>
+          </div>
+
+          <div class="tool-block">
+            <label for="activeAlgoSelect">Afficher la solution de</label>
+            <select id="activeAlgoSelect">
+              <option value="none">Problème initial (non coloré)</option>
+              <option value="branch_and_bound">Branch &amp; Bound (Exact)</option>
+              <option value="smallest_last">Smallest-Last</option>
+              <option value="welsh_powell">Welsh-Powell</option>
+              <option value="dsatur">DSATUR</option>
+            </select>
+            <label class="checkbox-row mt-sm">
+              <input type="checkbox" id="forceExactCheckbox">
+              <span>Autoriser Branch &amp; Bound sur grande instance</span>
+            </label>
+          </div>
+
+          <div class="tool-block row-gap">
+            <button id="clearGraphBtn" class="btn btn-danger-outline" type="button">Tout effacer</button>
+          </div>
+        </aside>
+
+        <div class="card canvas-card">
+          <div class="canvas-header">
+            <div>
+              <h2 id="graphTitle">Réseau Wi-Fi</h2>
+              <p id="solutionStatus" class="status-text">Chargez un exemple ou lancez la résolution.</p>
+            </div>
+            <div id="channelLegend" class="legend"></div>
+          </div>
+          <svg id="mainGraphSvg" viewBox="0 0 800 500" class="graph-svg" role="img" aria-label="Graphe des points d'accès Wi-Fi"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SMALLEST-LAST -->
+    <section id="slTab" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnSl">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2>Heuristique Smallest-Last (ordre statique adapté à <em>k</em> canaux)</h2>
+            <p class="help-text">Phase 1 : retrait itératif du sommet de degré minimum. Phase 2 : coloration gloutonne dans l'ordre inverse du retrait.</p>
+          </div>
+          <div class="player-controls">
+            <button id="slResetBtn" class="btn btn-outline" type="button" title="Début" aria-label="Début">⏮</button>
+            <button id="slPrevBtn" class="btn btn-outline" type="button" title="Précédent" aria-label="Étape précédente">◀</button>
+            <button id="slPlayBtn" class="btn btn-primary" type="button">▶ Lecture</button>
+            <button id="slNextBtn" class="btn btn-outline" type="button" title="Suivant" aria-label="Étape suivante">▶</button>
+            <button id="slEndBtn" class="btn btn-outline" type="button" title="Fin" aria-label="Fin">⏭</button>
+            <label class="speed-label">
+              Vitesse
+              <input type="range" id="slSpeed" min="150" max="1500" step="50" value="650">
+            </label>
+          </div>
+        </div>
+
+        <div id="slStepBanner" class="step-banner">Lancez la résolution pour animer Smallest-Last.</div>
+
+        <div class="grid-two mt-md">
+          <div>
+            <h3>Graphe à l'étape courante</h3>
+            <svg id="slGraphSvg" viewBox="0 0 800 500" class="graph-svg" role="img" aria-label="Animation de l'algorithme Smallest-Last"></svg>
+          </div>
+          <div class="sl-side">
+            <h3>Ordre de retrait</h3>
+            <div id="slRemovalList" class="chip-list"></div>
+            <h3 class="mt-md">Choix des canaux (ordre inverse)</h3>
+            <div id="slColoringList" class="step-log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ARBRE BRANCH & BOUND -->
+    <section id="treeTab" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnTree">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2>Arbre de recherche — Branch &amp; Bound</h2>
+            <p id="treeSubtitle" class="help-text">Disponible pour les petites instances (≤ 12 PA). Ordre des sommets et borne initiale fournis par Smallest-Last.</p>
+          </div>
+          <div class="player-controls">
+            <button id="treeResetBtn" class="btn btn-outline" type="button" title="Début" aria-label="Début">⏮</button>
+            <button id="treePrevBtn" class="btn btn-outline" type="button" title="Précédent" aria-label="Étape précédente">◀</button>
+            <button id="treePlayBtn" class="btn btn-primary" type="button">▶ Lecture</button>
+            <button id="treeNextBtn" class="btn btn-outline" type="button" title="Suivant" aria-label="Étape suivante">▶</button>
+            <button id="treeEndBtn" class="btn btn-outline" type="button" title="Fin" aria-label="Fin">⏭</button>
+            <label class="speed-label">
+              Vitesse
+              <input type="range" id="treeSpeed" min="150" max="1500" step="50" value="550">
+            </label>
+          </div>
+        </div>
+
+        <div class="tree-legend">
+          <span class="dot-item"><i class="dot dot-root" aria-hidden="true"></i> Racine</span>
+          <span class="dot-item"><i class="dot dot-visited" aria-hidden="true"></i> Visité</span>
+          <span class="dot-item"><i class="dot dot-pruned" aria-hidden="true"></i> Élagué</span>
+          <span class="dot-item"><i class="dot dot-solution" aria-hidden="true"></i> Solution trouvée</span>
+          <span class="dot-item"><i class="dot dot-best" aria-hidden="true"></i> Optimum final</span>
+        </div>
+
+        <div id="treeStepBanner" class="step-banner">Résolvez une petite instance pour explorer l'arbre de recherche.</div>
+
+        <div class="grid-tree mt-md">
+          <div class="tree-scroll">
+            <svg id="treeSvg" class="tree-svg" role="img" aria-label="Arbre de recherche Branch and Bound"></svg>
+          </div>
+          <div>
+            <h3>Coloration partielle à cette étape</h3>
+            <svg id="treePreviewSvg" viewBox="0 0 800 500" class="graph-svg" role="img" aria-label="Prévisualisation de la coloration partielle"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPARAISON -->
+    <section id="compareTab" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnCompare">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2>Comparaison des algorithmes</h2>
+            <p id="compareSummary" class="help-text">Cliquez sur « Résoudre et comparer » pour exécuter les algorithmes.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap mt-md">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Algorithme</th>
+                <th>Conflits</th>
+                <th>Écart à l'optimum</th>
+                <th>Temps (ms)</th>
+                <th>Mémoire pic (Ko)</th>
+                <th>Nœuds explorés</th>
+                <th>Nœuds élagués</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody id="compareTableBody">
+              <tr><td colspan="8" class="empty-cell">Aucun résultat pour le moment.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid-two mt-md">
+          <div class="chart-card">
+            <h3>Nombre de conflits</h3>
+            <svg id="conflictsChartSvg" viewBox="0 0 460 240" class="chart-svg" role="img" aria-label="Graphique du nombre de conflits"></svg>
+          </div>
+          <div class="chart-card">
+            <h3>Temps d'exécution (ms)</h3>
+            <svg id="timeChartSvg" viewBox="0 0 460 240" class="chart-svg" role="img" aria-label="Graphique des temps d'exécution"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
