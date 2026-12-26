@@ -22,11 +22,6 @@ python3 app.py
 
 Ouvrir http://127.0.0.1:5000. Arrêter avec `Ctrl+C`.
 
-## 3. Tests (facultatif)
 
-```bash
-pip install pytest
-pytest -v
-```
 
 
