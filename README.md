@@ -31,39 +31,4 @@ pip install pytest
 pytest -v
 ```
 
-## 4. Publication sur GitHub
 
-Créer d'abord un dépôt **public** vide nommé `RSD_A3` sur github.com (sans README). Remplacer les valeurs en majuscules.
-
-```bash
-sudo apt install git
-printf ".venv/\n__pycache__/\n" >> .gitignore
-git init
-git config user.name "YOUR NAME"
-git config user.email "YOUR_EMAIL"
-git add .
-git commit -m "First version of the RSD_A3 web app"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/RSD_A3.git
-git push -u origin main
-```
-
-Si un mot de passe est demandé, utiliser un « personal access token » GitHub.
-
-## 5. Mise en ligne avec Render
-
-1. Se connecter sur render.com avec GitHub.
-2. **New → Web Service**, puis choisir `RSD_A3`.
-3. Build Command : `pip install -r requirements.txt`
-4. Start Command : `gunicorn app:app`
-5. Choisir le plan gratuit, puis **Create Web Service**.
-
-Un site gratuit se met en veille : l'ouvrir quelques minutes avant la démonstration.
-
-## 6. Après chaque modification
-
-```bash
-git add .
-git commit -m "Describe your change"
-git push
-```
